@@ -1,0 +1,37 @@
+# Checkpoints / weights (large files)
+VGGT/checkpoints/
+BA/weights/
+
+# Output & input data
+output/
+input/
+
+# Python cache
+__pycache__/
+*.pyc
+
+# Debug files
+_debug_*.py
+
+# CUDA build
+*.egg-info/
+gaussian-splatting/submodules/*/build/
+docs/
+CLAUDE.md
+VGGTtomesh.md
+
+# Large third-party code
+BA/Hierarchical-Localization/third_party/
+BA/Hierarchical-Localization/datasets/
+BA/Hierarchical-Localization/doc/
+
+# Images in repos
+*.jpg
+*.png
+*.svg
+*.ipynb
+
+# Model weights/checkpoints
+*.pt
+*.ckpt
+*.pth
