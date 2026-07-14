@@ -35,3 +35,10 @@ BA/Hierarchical-Localization/doc/
 *.pt
 *.ckpt
 *.pth
+BA/Hierarchical-Localization/
+
+# Compiled CUDA libs (must rebuild per machine)
+gaussian-splatting/submodules/
+gaussian-splatting/SIBR_viewers/
+__pycache__/
+gaussian-splatting/assets/
