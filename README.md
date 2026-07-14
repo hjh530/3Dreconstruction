@@ -71,29 +71,60 @@ Multi-view Images
 
 ## Environment Setup
 
+### Prerequisites
+
+- CUDA 11.8+ toolkit
+- NVIDIA GPU (≥8GB VRAM recommended)
+- gcc/g++ ≥9
+
+### 1. Create conda environment
+
 ```bash
-# 1. Create conda environment
 conda create -n VGGT-3Dreconstruction python=3.11 -y
 conda activate VGGT-3Dreconstruction
 
-# 2. PyTorch 2.3.1 + CUDA 11.8
+# Install PyTorch 2.3.1 with CUDA 11.8
 pip install torch==2.3.1 torchvision==0.18.1 --index-url https://download.pytorch.org/whl/cu118
 
-# 3. Core dependencies
-pip install numpy<2 einops safetensors opencv-python tqdm pillow pycolmap roma kornia \
-    matplotlib scipy plyfile joblib open3d==0.18.0 trimesh scikit-image gsplat
+# Core dependencies
+pip install numpy<2 einops safetensors opencv-python tqdm pillow \
+    roma kornia matplotlib scipy plyfile joblib \
+    open3d==0.18.0 trimesh scikit-image \
+    gsplat pycolmap
+```
 
-# 4. Build 3DGS CUDA extensions (--no-build-isolation required)
+### 2. Build 3DGS CUDA extensions
+
+```bash
 cd gaussian-splatting/submodules/diff-gaussian-rasterization
 pip install --no-build-isolation -e .
 cd ../simple-knn
 pip install --no-build-isolation -e .
 cd ../fused-ssim
 pip install --no-build-isolation -e .
+cd ../../..
+```
 
-# 5. Symlink model weights (large files)
-ln -s /path/to/vggt_omega_1b_512.pt VGGT/checkpoints/
-ln -s /path/to/sp_lg_100h.ckpt BA/weights/
+### 3. Model weights
+
+Download and symlink the required model weights (~4.5 GB total):
+
+```bash
+# VGGT-OMEGA checkpoint
+wget https://huggingface.co/facebook/VGGT-OMEGA/resolve/main/vggt_omega_1b_512.pt \
+  -O VGGT/checkpoints/vggt_omega_1b_512.pt
+
+# SuperPoint + LightGlue weights
+wget https://github.com/cvg/LightGlue/releases/download/v0.1_arxiv/sp_lg_100h.ckpt \
+  -O BA/weights/sp_lg_100h.ckpt
+```
+
+### 4. Verify
+
+```bash
+python -c "import torch; print(torch.cuda.is_available())"  # should print True
+python -c "import gsplat; print(gsplat.__version__)"        # gsplat version
+python -c "import pycolmap"                                  # pycolmap
 ```
 
 ## Quick Start
