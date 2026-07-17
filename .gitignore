@@ -42,3 +42,6 @@ gaussian-splatting/submodules/
 gaussian-splatting/SIBR_viewers/
 __pycache__/
 gaussian-splatting/assets/
+
+# 2DGS submodules (compiled CUDA)
+2d-gaussian-splatting/submodules/
