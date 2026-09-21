@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+*.so
+build/
+*.egg-info/
+.DS_Store
+submodules/pytorch3d/
+submodules/diff-plane-rasterization/third_party/glm/doc/
+submodules/diff-plane-rasterization/third_party/glm/test/
+submodules/diff-plane-rasterization/third_party/glm/util/

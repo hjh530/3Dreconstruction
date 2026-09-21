@@ -1,6 +1,6 @@
-# 3D Reconstruction Pipeline: VGGT → BA → 3DGS/gspl → Mesh
+# 3D Reconstruction Pipeline: VGGT → BA → PGSR → Mesh
 
-End-to-end 3D reconstruction from multi-view images. Supports two GS backends: the original 3DGS (diff-gaussian-rasterization) and gspl (gsplat with joint pose optimization).
+End-to-end 3D reconstruction from multi-view images. PGSR is the default reconstruction and rendering backend; the original 3DGS, 2DGS, and gspl paths remain available for comparison.
 
 ## Pipeline Overview
 
@@ -21,16 +21,15 @@ Multi-view Images
     └── depth_params.json ← per-image scale/offset alignment
     │
     ▼
-[3] 3DGS or gspl Training (30K iterations)
-    ├── Depth regularization (VGGT metric depth, scale-aligned)
-    ├── gspl: CityGS-style joint pose optimization (optional)
-    ├── gspl: MCMC / Default densification strategy
-    ├── gspl: TrimGS contribution pruning (optional)
+[3] PGSR Training (30K iterations by default)
+    ├── Planar Gaussian representation
+    ├── Single-view normal consistency
+    ├── Multi-view geometry and photometric consistency
     └── output/<scene>/<run_id>/
     │
     ▼
 [4] Mesh Extraction (TSDF fusion, optional)
-    └── fuse_post.ply
+    └── mesh/tsdf_fusion_post.ply
 ```
 
 ## Project Structure
@@ -38,7 +37,6 @@ Multi-view Images
 ```
 3Dreconstruction/
 ├── run.py                 # Main pipeline orchestrator
-├── mesh.py                # TSDF mesh extraction (bounded / unbounded)
 ├── VGGT/                  # VGGT-OMEGA inference → COLMAP + depth export
 │   ├── inference.py
 │   ├── export_colmap.py
@@ -49,6 +47,10 @@ Multi-view Images
 │   ├── evaluate.py        # ATE/RRE/RTE metrics
 │   ├── lightglue/         # Feature matching
 │   └── weights/           # sp_lg_100h.ckpt (symlink)
+├── pgsr/                  # PGSR training, rendering, and TSDF mesh extraction
+│   ├── train.py
+│   ├── render.py
+│   └── submodules/        # diff-plane-rasterization + simple-knn
 ├── gaussian-splatting/    # Original 3DGS (diff-gaussian-rasterization)
 │   ├── train.py           # Training with depth reg + TrimGS
 │   └── submodules/        # CUDA extensions
@@ -60,13 +62,13 @@ Multi-view Images
 │   ├── images/            # Multi-view input images
 │   ├── depthimages/       # 16-bit metric depth + confidence PNGs
 │   └── sparse/
-│       ├── 0/             # BA-optimized poses (3DGS/gspl input)
+│       ├── 0/             # BA-optimized poses (PGSR default input)
 │       ├── 1/             # VGGT reference (evaluation baseline)
 │       └── GT/            # Optional: ground truth for pose evaluation
 └── output/<scene>/<MMDD-HHMM-xxxx>/  # Timestamped runs
     ├── point_cloud/
     ├── sparse/<iter>/      # gspl: optimized COLMAP poses
-    └── fuse_post.ply       # Optional: extracted mesh
+    └── mesh/tsdf_fusion_post.ply  # PGSR mesh output
 ```
 
 ## Environment Setup
@@ -132,10 +134,10 @@ python -c "import pycolmap"                                  # pycolmap
 ### Full Pipeline
 
 ```bash
-# Complete run: VGGT → BA → 3DGS
+# Complete run: VGGT → BA → PGSR
 python run.py bike
 
-# With mesh output
+# With PGSR mesh output
 python run.py bike --mesh
 
 # With evaluation (requires GT poses in sparse/GT/)
@@ -151,8 +153,8 @@ python run.py bike --skip-vggt
 # Already have VGGT + BA output
 python run.py bike --skip-vggt --skip-ba
 
-# 3DGS only, skip all
-python run.py bike --skip-vggt --skip-ba
+# PGSR only, skip VGGT and BA
+python run.py bike --skip-vggt --skip-ba --model pgsr
 ```
 
 ### gspl Mode (gsplat + pose optimization)
@@ -174,7 +176,29 @@ python run.py bike --skip-vggt --skip-ba --model gspl --pose-opt-type mlp
 python run.py bike --skip-vggt --skip-ba --model gspl --colmap-subdir 1 --pose-opt-lr 5e-5
 ```
 
-### 2DGS Mode (surfel-based, better mesh)
+### PGSR Mode (planar Gaussian surface reconstruction, default)
+
+```bash
+python run.py bike --skip-vggt --skip-ba --model pgsr --mesh
+```
+
+PGSR reads the BA result from `sparse/0` by default. Use `--colmap-subdir 1` to train from the raw VGGT poses.
+The PGSR CUDA extensions are installed into the existing `VGGT-3Dreconstruction` environment:
+
+```bash
+conda activate VGGT-3Dreconstruction
+pip install --no-build-isolation -e pgsr/submodules/diff-plane-rasterization
+pip install --no-build-isolation -e pgsr/submodules/simple-knn
+pip install iopath
+git clone --depth 1 https://github.com/facebookresearch/pytorch3d.git \
+  pgsr/submodules/pytorch3d
+CUDA_HOME=/usr/local/cuda-11.8 FORCE_CUDA=1 TORCH_CUDA_ARCH_LIST=8.9 \
+  pip install --no-build-isolation -e pgsr/submodules/pytorch3d
+```
+
+PyTorch3D is built from the official source with CUDA 11.8 for the server's `sm_89` GPU architecture.
+
+### 2DGS Mode (surfel-based, legacy)
 
 ```bash
 python run.py bike --skip-vggt --skip-ba --model 2dgs --mesh
@@ -186,13 +210,16 @@ python run.py bike --skip-vggt --skip-ba --model 2dgs --mesh
 
 | Parameter | Default | Description |
 |-----------|---------|-------------|
-| `--model` | `3dgs` | GS backend: `3dgs`, `2dgs`, `gspl` |
+| `--model` | `pgsr` | Reconstruction backend: `pgsr`, `3dgs`, `2dgs`, `gspl` |
 | `--skip-vggt` | off | Skip VGGT inference |
 | `--skip-ba` | off | Skip Bundle Adjustment |
-| `--skip-3dgs` | off | Skip GS training |
+| `--skip-reconstruction` | off | Skip reconstruction training (`--skip-3dgs` alias retained) |
 | `--mesh` | off | Generate mesh after training |
 | `--unbounded` | off | Unbounded TSDF (for outdoor) |
 | `--mesh-res` | 1024 | Marching cubes resolution |
+| `--pgsr-max-depth` | 5.0 | PGSR TSDF depth truncation |
+| `--pgsr-voxel-size` | 0.002 | PGSR TSDF voxel size |
+| `--pgsr-use-depth-filter` | off | Filter unreliable PGSR depths before TSDF fusion |
 | `--eval` | off | Run pose evaluation |
 
 ### VGGT
